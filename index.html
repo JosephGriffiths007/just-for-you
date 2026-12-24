@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>For You</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #090306;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Courier New', Courier, monospace;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Subtle radial ambient glow behind the heart */
+    body::before {
+      content: "";
+      position: absolute;
+      width: 65vmin;
+      height: 65vmin;
+      background: radial-gradient(circle, rgba(255, 51, 102, 0.16) 0%, rgba(9, 3, 6, 0) 70%);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    #heart {
+      position: relative;
+      z-index: 1;
+      white-space: pre;
+      line-height: 1.0;
+      letter-spacing: 0.05em;
+      text-align: center;
+      color: #ff3b6b;
+      /* Neon glow effect */
+      text-shadow:
+        0 0 6px rgba(255, 59, 107, 0.7),
+        0 0 16px rgba(255, 20, 90, 0.45);
+      /* Responsive sizing so it fits neatly on both phones and desktops */
+      font-size: clamp(7px, 2.3vw, 18px);
+      transition: color 0.12s ease, text-shadow 0.12s ease;
+    }
+
+    #heart.peak {
+      color: #ff80b5;
+      text-shadow:
+        0 0 10px rgba(255, 128, 181, 0.9),
+        0 0 26px rgba(255, 59, 107, 0.7),
+        0 0 42px rgba(255, 20, 90, 0.4);
+    }
+
+    #message {
+      position: relative;
+      z-index: 1;
+      margin-top: 1.4rem;
+      color: #ffb3c6;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: clamp(1rem, 3.5vw, 1.35rem);
+      letter-spacing: 0.08em;
+      text-shadow: 0 0 12px rgba(255, 80, 130, 0.55);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 1.5s ease, transform 1.5s ease;
+      text-align: center;
+      padding: 0 1rem;
+    }
+
+    #message.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <pre id="heart" aria-label="Animated beating ASCII heart"></pre>
+  <!-- Change this text to whatever you'd like (or leave empty to hide it) -->
+  <div id="message">Merry Christmas &#10084;</div>
+
+  <script>
+    const heartEl = document.getElementById("heart");
+    const messageEl = document.getElementById("message");
+
+    // Characters arranged from darkest/emptiest to brightest/densest
+    const ASCII_CHARS = " .:-=+*#%@";
+
+    // Fixed canvas dimensions for crisp, balanced heart proportions
+    const WIDTH = 58;
+    const HEIGHT = 26;
+    const ASPECT = 1.95;
+
+    function generateFrame(scale, charOffset) {
+      let output = "";
+      const safeScale = Math.max(scale, 0.01);
+
+      for (let row = 0; row < HEIGHT; row++) {
+        let line = "";
+        const y = -((row - HEIGHT / 2) / (HEIGHT / 2.2)) / safeScale;
+
+        for (let col = 0; col < WIDTH; col++) {
+          const x = ((col - WIDTH / 2) / ((HEIGHT / 2.2) * ASPECT)) / safeScale;
+
+          // Implicit heart formula: (x^2 + y^2 - 1)^3 - x^2 * y^3 <= 0
+          const val = Math.pow(x * x + y * y - 1, 3) - (x * x) * Math.pow(y, 3);
+
+          if (val <= 0) {
+            const dist = Math.sqrt(x * x + y * y);
+            const intensity = Math.max(0.0, Math.min(1.0, 1.0 - dist * 0.65));
+            const shimmer = 0.1 * Math.sin(dist * 6.0 - charOffset);
+            let idx = Math.floor((intensity + shimmer) * (ASCII_CHARS.length - 1));
+            idx = Math.max(1, Math.min(ASCII_CHARS.length - 1, idx));
+            line += ASCII_CHARS[idx];
+          } else {
+            line += " ";
+          }
+        }
+        output += line + "\n";
+      }
+      return output;
+    }
+
+    // Animation state
+    const BLOSSOM_DURATION = 1400; // ms
+    let startTime = null;
+    let messageShown = false;
+
+    function animate(timestamp) {
+      if (!startTime) startTime = timestamp;
+      const elapsed = timestamp - startTime;
+
+      if (elapsed < BLOSSOM_DURATION) {
+        // PHASE 1: Blossom animation (ease-out cubic)
+        const t = elapsed / BLOSSOM_DURATION;
+        const ease = 1.0 - Math.pow(1.0 - t, 3);
+        const scale = 0.05 + ease * 0.85;
+
+        heartEl.textContent = generateFrame(scale, (elapsed / 1000) * 10);
+        heartEl.classList.remove("peak");
+      } else {
+        // Fade in the message once the blossom completes
+        if (!messageShown) {
+          messageEl.classList.add("visible");
+          messageShown = true;
+        }
+
+        // PHASE 2: Beating heart loop ("lub-dub" double pulse)
+        const beatTime = (elapsed - BLOSSOM_DURATION) / 1000;
+        const cycle = beatTime % 1.2;
+
+        const beat1 = Math.exp(-Math.pow(cycle - 0.15, 2) / 0.008);
+        const beat2 = 0.55 * Math.exp(-Math.pow(cycle - 0.35, 2) / 0.008);
+        const pulse = beat1 + beat2;
+
+        const scale = 0.88 + pulse * 0.14;
+        heartEl.textContent = generateFrame(scale, beatTime * 4.0);
+
+        if (pulse > 0.6) {
+          heartEl.classList.add("peak");
+        } else {
+          heartEl.classList.remove("peak");
+        }
+      }
+
+      requestAnimationFrame(animate);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
